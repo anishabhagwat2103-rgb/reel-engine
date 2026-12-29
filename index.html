@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Reel Engine — Personal AI Instagram Reel Studio</title>
+  <meta name="description" content="An iPhone-first personal AI Reel Engine that analyses clips, syncs cuts to the beat, writes captions, builds 9:16 editing plans, and exports high-quality Reels." />
+  <meta name="theme-color" content="#141413" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Reel Engine" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" href="./icons/icon-192.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Header -->
+    <header class="app-header">
+      <div class="brand">
+        <img src="./icons/icon-192.png" alt="Reel Engine app icon" class="brand-icon" />
+        <div>
+          <h1 class="brand-title">Reel Engine</h1>
+          <p class="brand-sub">Personal iPhone 9:16 Reel Studio</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="btn-theme" type="button" class="btn btn-sm" aria-label="Toggle light or dark theme">Light</button>
+        <button id="btn-toggle-ai" type="button" class="btn btn-sm">
+          <span id="ai-status-dot" class="status-dot"></span>
+          <span id="ai-status-label">On-Device</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Optional Gemini AI Drawer -->
+    <section id="ai-drawer" class="card stack-md hidden" aria-label="Optional AI Vision settings">
+      <div class="row-between">
+        <div>
+          <h2 class="card-title">Optional AI Vision Boost (Gemini API)</h2>
+          <p class="muted">
+            Your clips are analysed privately on-device by default—no key required. Add a Gemini API key to unlock AI scene understanding and custom copywriting.
+          </p>
+        </div>
+        <button id="btn-close-ai" type="button" class="btn btn-ghost">Close</button>
+      </div>
+      <div class="grid-2">
+        <input id="gemini-key-input" type="password" class="input" placeholder="Paste Gemini API key (stored only on this iPhone)" />
+        <div style="display:flex; gap:8px;">
+          <button id="btn-save-key" type="button" class="btn btn-primary" style="flex:1;">Save Key</button>
+          <button id="btn-clear-key" type="button" class="btn">Clear</button>
+        </div>
+      </div>
+      <p class="muted">Stored only in your browser's <span class="mono">localStorage</span>. Keyframes are sent directly to Google's API only when you tap <strong>Run AI Vision Analysis</strong>.</p>
+    </section>
+
+    <!-- Step Navigation -->
+    <nav class="step-nav" aria-label="Reel creation steps">
+      <ol class="step-list" id="step-nav">
+        <li><button data-step="0" type="button" class="step-pill active">1. Upload</button></li>
+        <li><button data-step="1" type="button" class="step-pill">2. Style</button></li>
+        <li><button data-step="2" type="button" class="step-pill">3. Sequence</button></li>
+        <li><button data-step="3" type="button" class="step-pill">4. Cuts &amp; Text</button></li>
+        <li><button data-step="4" type="button" class="step-pill">5. Export</button></li>
+      </ol>
+    </nav>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite">
+      <span id="toast-msg"></span>
+      <button id="toast-close" type="button" class="btn-ghost" aria-label="Dismiss message">✕</button>
+    </div>
+
+    <!-- Main Step Panels -->
+    <main class="stack-lg">
+      <!-- STEP 1: UPLOAD -->
+      <section data-panel="0" class="stack-md">
+        <div class="card stack-md">
+          <div class="row-between">
+            <div>
+              <h2 class="section-title">Add your iPhone clips</h2>
+              <p class="muted">Pick 2–10 videos from Photos. Every clip is analysed privately right in Safari.</p>
+            </div>
+            <button id="btn-load-demo" type="button" class="btn btn-sm">Try with Demo Clips</button>
+          </div>
+
+          <label for="video-upload" id="dropzone" class="dropzone">
+            <span class="dropzone-icon" aria-hidden="true">↑</span>
+            <strong>Tap to upload videos from iPhone</strong>
+            <span class="muted">MP4, MOV, WebM • Multiple clips supported • Vertical 9:16 recommended</span>
+            <input id="video-upload" type="file" accept="video/*" multiple class="file-input-hidden" />
+          </label>
+
+          <div id="upload-progress" class="stack-sm hidden">
+            <div class="row-between">
+              <span id="upload-progress-text" class="muted">Analysing clip...</span>
+              <span id="upload-progress-pct" class="mono muted">0%</span>
+            </div>
+            <div class="progress-track">
+              <div id="upload-progress-bar" class="progress-fill"></div>
+            </div>
+          </div>
+
+          <div id="clip-list-wrap" class="stack-sm hidden">
+            <div class="row-between">
+              <span class="label-kicker">Loaded Clips (<span id="clip-count">0</span>)</span>
+              <button id="btn-clear-clips" type="button" class="danger-link">Clear all</button>
+            </div>
+            <div id="clip-list" class="grid-2"></div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card stack-sm">
+            <div class="row-between">
+              <h3 class="card-title">Reference Reel (Optional)</h3>
+              <span id="ref-badge" class="chip chip-ok hidden">Matched</span>
+            </div>
+            <p class="muted">Upload a screen-recorded reference reel to detect its exact cut pace and visual energy.</p>
+            <label for="ref-upload" class="btn btn-full">
+              Upload Reference Video
+              <input id="ref-upload" type="file" accept="video/*" class="file-input-hidden" />
+            </label>
+            <div id="ref-result" class="subcard muted hidden"></div>
+          </div>
+
+          <div class="card stack-sm">
+            <div class="row-between">
+              <h3 class="card-title">Audio / Music (Optional)</h3>
+              <span id="audio-badge" class="chip chip-ok hidden">BPM Set</span>
+            </div>
+            <p class="muted">Upload a track to auto-detect its BPM and sync cuts directly to the beat during preview &amp; export.</p>
+            <label for="audio-upload" class="btn btn-full">
+              Upload Audio Track
+              <input id="audio-upload" type="file" accept="audio/*" class="file-input-hidden" />
+            </label>
+            <div id="audio-result" class="subcard muted hidden"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- STEP 2: STYLE & PREFERENCES -->
+      <section data-panel="1" class="hidden stack-md">
+        <div class="card stack-md">
+          <div>
+            <h2 class="section-title">Set your editing preferences</h2>
+            <p class="muted">Choose your niche, pacing, and beat tempo to shape the entire 9:16 edit.</p>
+          </div>
+
+          <div class="grid-2">
+            <label class="field">
+              <span>Content Niche</span>
+              <select id="pref-niche" class="select">
+                <option value="travel">Travel &amp; Lifestyle</option>
+                <option value="food">Food, Café &amp; Cooking</option>
+                <option value="fashion">Fashion / GRWM / Outfits</option>
+                <option value="fitness">Fitness &amp; Wellness</option>
+                <option value="tutorial">Tutorial, Tips &amp; How-To</option>
+                <option value="product">Product / Brand Showcase</option>
+              </select>
+            </label>
+
+            <label class="field">
+              <span>Editing Vibe / Pacing</span>
+              <select id="pref-vibe" class="select">
+                <option value="beat-drop">Beat-Drop Sync (Punchy)</option>
+                <option value="fast">High-Energy Fast Cut</option>
+                <option value="cinematic">Cinematic Slow (Dissolves)</option>
+                <option value="minimal">Clean Minimal (Editorial)</option>
+                <option value="story">Storytelling (Balanced Arc)</option>
+              </select>
+            </label>
+
+            <label class="field">
+              <span>Goal</span>
+              <select id="pref-goal" class="select">
+                <option value="views">Maximize Views &amp; Watch Time</option>
+                <option value="saves">Get Saves (Value / Aesthetic)</option>
+                <option value="shares">Get Shares (Relatable / Story)</option>
+                <option value="portfolio">Clean Portfolio Showcase</option>
+              </select>
+            </label>
+
+            <label class="field">
+              <span>Target Length</span>
+              <select id="pref-duration" class="select">
+                <option value="10">10s — Ultra-short Loop</option>
+                <option value="15" selected>15s — Viral Sweet Spot</option>
+                <option value="22">22s — Dynamic Highlight</option>
+                <option value="30">30s — Full Story Reel</option>
+                <option value="45">45s — Deep Dive</option>
+              </select>
+            </label>
+          </div>
+
+          <label class="field">
+            <span>What is this Reel about? (Optional)</span>
+            <input id="pref-topic" type="text" class="input" placeholder="e.g., 48 hours in Goa, morning espresso ritual, monsoon street outfit" />
+          </label>
+
+          <label class="field">
+            <span>Reference Reel style notes (Optional)</span>
+            <input id="pref-ref-notes" type="text" class="input" placeholder="e.g., fast cuts on snare, warm film vibe, bold centered hook text" />
+          </label>
+
+          <div class="subcard stack-md">
+            <div class="row-between">
+              <div>
+                <h3 class="card-title">Beat-Sync Tempo (BPM)</h3>
+                <p class="muted">Snap cuts to music beats. Tap along to match any trending Instagram audio.</p>
+              </div>
+              <label style="display:flex; align-items:center; gap:8px; font-size:0.84rem; font-weight:600; cursor:pointer;">
+                <input id="pref-beatsync" type="checkbox" checked style="width:18px; height:18px; accent-color:var(--accent);" />
+                Beat-Sync ON
+              </label>
+            </div>
+            <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+              <input id="pref-bpm" type="range" min="70" max="160" value="120" style="flex:1; min-width:160px;" />
+              <span id="bpm-readout" class="mono" style="font-weight:700; min-width:68px; text-align:right;">120 BPM</span>
+              <button id="btn-tap-tempo" type="button" class="btn btn-sm">Tap Tempo</button>
+            </div>
+            <div class="grid-2">
+              <label class="field">
+                <span>Cut Density</span>
+                <select id="pref-beat-step" class="select">
+                  <option value="2">Every 2 beats (Fast)</option>
+                  <option value="4" selected>Every 4 beats (Standard Bar)</option>
+                  <option value="6">Every 6 beats (Relaxed)</option>
+                  <option value="8">Every 8 beats (Cinematic)</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>9:16 Framing</span>
+                <select id="pref-fit" class="select">
+                  <option value="cover" selected>Full Screen Fill (Center Crop)</option>
+                  <option value="blur">Fit + Soft Blur Background</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            <button id="btn-generate-plan" type="button" class="btn btn-primary" style="flex:1; min-width:200px;">Generate Smart 9:16 Plan →</button>
+            <button id="btn-run-gemini" type="button" class="btn hidden">Run AI Vision Analysis</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- STEP 3: SEQUENCE -->
+      <section data-panel="2" class="hidden stack-md">
+        <div class="card stack-md">
+          <div class="row-between">
+            <div>
+              <h2 class="section-title">Suggested Sequence &amp; Hook Arc</h2>
+              <p class="muted">
+                Total: <strong id="seq-total-dur" class="mono" style="color:var(--text);">0.0s</strong>
+                • <span id="seq-beat-info">120 BPM</span>
+                • <span id="seq-engine-label">On-Device Analysis</span>
+              </p>
+            </div>
+            <button id="btn-resequence" type="button" class="btn btn-sm">Auto Re-order</button>
+          </div>
+
+          <div class="subcard stack-sm">
+            <div class="row-between">
+              <strong style="font-size:0.82rem;">Visual Energy Curve (Hook → Build → Peak → Loop)</strong>
+              <span class="muted">Score / 100</span>
+            </div>
+            <div id="energy-chart" class="energy-chart"></div>
+          </div>
+
+          <div id="sequence-list" class="stack-sm"></div>
+        </div>
+      </section>
+
+      <!-- STEP 4: CUTS & TEXT -->
+      <section data-panel="3" class="hidden stack-md">
+        <div class="card stack-sm">
+          <div>
+            <h2 class="section-title">Transitions &amp; Beat-Sync Timeline</h2>
+            <p class="muted">Tap any transition button between clips to cycle styles.</p>
+          </div>
+          <div class="timeline-scroll">
+            <div id="timeline-track" class="timeline-track"></div>
+          </div>
+          <p id="timeline-summary" class="muted"></p>
+        </div>
+
+        <div class="card stack-md">
+          <div class="row-between">
+            <div>
+              <h2 class="section-title">On-Screen Text &amp; Captions</h2>
+              <p class="muted">Positioned inside Instagram's safe zone automatically.</p>
+            </div>
+            <select id="overlay-style" class="select" style="width:auto; min-width:190px;">
+              <option value="pill">Highlight Pill (Viral)</option>
+              <option value="bold">Bold White + Shadow</option>
+              <option value="minimal">Minimal Clean</option>
+              <option value="cinema">Cinema Subtitle</option>
+              <option value="none">No Text Overlays</option>
+            </select>
+          </div>
+
+          <div class="stack-sm">
+            <div class="row-between">
+              <span class="label-kicker">Pick a Hook (0–2s)</span>
+              <button id="btn-regen-copy" type="button" class="accent-link">Refresh ideas</button>
+            </div>
+            <div id="hook-options" class="stack-sm"></div>
+          </div>
+
+          <div class="stack-sm">
+            <span class="label-kicker">Per-Clip Overlays (Editable)</span>
+            <div id="overlay-editor" class="stack-sm"></div>
+          </div>
+
+          <div class="grid-2">
+            <div class="stack-sm">
+              <div class="row-between">
+                <label for="ig-caption" style="font-size:0.84rem; font-weight:650;">Instagram Caption</label>
+                <button id="btn-copy-caption" type="button" class="accent-link">Copy caption</button>
+              </div>
+              <textarea id="ig-caption" class="textarea"></textarea>
+            </div>
+            <div class="stack-sm">
+              <div class="row-between">
+                <label for="ig-hashtags" style="font-size:0.84rem; font-weight:650;">Hashtags</label>
+                <button id="btn-copy-hashtags" type="button" class="accent-link">Copy hashtags</button>
+              </div>
+              <textarea id="ig-hashtags" class="textarea"></textarea>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- STEP 5: PREVIEW & EXPORT -->
+      <section data-panel="4" class="hidden">
+        <div class="grid-export">
+          <div class="card stack-md">
+            <div class="row-between">
+              <h2 class="card-title">Live 9:16 Preview</h2>
+              <span id="preview-time" class="mono muted">0.0 / 0.0s</span>
+            </div>
+
+            <div class="preview-shell">
+              <canvas id="preview-canvas" width="540" height="960"></canvas>
+              <div id="safe-zone-guide" class="safe-zone-guide hidden">
+                <div class="sz-top">Top Header / Audio Zone</div>
+                <div class="sz-right">Icons</div>
+                <div class="sz-bottom">Caption &amp; Username Zone</div>
+              </div>
+            </div>
+
+            <div class="stack-sm">
+              <input id="preview-scrub" type="range" min="0" max="100" step="0.1" value="0" />
+              <div class="controls-3">
+                <button id="btn-play-pause" type="button" class="btn btn-primary btn-sm">▶ Play</button>
+                <button id="btn-toggle-safe" type="button" class="btn btn-sm">Safe Zone</button>
+                <button id="btn-toggle-tick" type="button" class="btn btn-sm">Tick: ON</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="stack-md">
+            <div class="card stack-md">
+              <div>
+                <h2 class="card-title">1. Render &amp; Export High-Quality Video</h2>
+                <p class="muted">Renders your 9:16 Reel with trims, transitions, overlays, and uploaded audio directly on your iPhone.</p>
+              </div>
+              <div class="grid-2">
+                <label class="field">
+                  <span>Resolution</span>
+                  <select id="export-res" class="select">
+                    <option value="1080" selected>1080 × 1920 (Full HD)</option>
+                    <option value="720">720 × 1280 (Fast iPhone)</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Quality / Bitrate</span>
+                  <select id="export-bitrate" class="select">
+                    <option value="8000000">Standard (8 Mbps)</option>
+                    <option value="12000000" selected>High (12 Mbps)</option>
+                    <option value="16000000">Max (16 Mbps)</option>
+                  </select>
+                </label>
+              </div>
+              <div class="stack-sm">
+                <button id="btn-export-video" type="button" class="btn btn-primary btn-full">Render &amp; Download 9:16 Video</button>
+                <button id="btn-share-video" type="button" class="btn btn-full hidden">Save to iPhone Photos / Share</button>
+              </div>
+              <div id="export-progress-wrap" class="stack-sm hidden">
+                <div class="row-between">
+                  <span id="export-status" class="muted">Rendering...</span>
+                  <span id="export-pct" class="mono muted">0%</span>
+                </div>
+                <div class="progress-track">
+                  <div id="export-bar" class="progress-fill done"></div>
+                </div>
+              </div>
+              <p id="export-codec-note" class="muted"></p>
+            </div>
+
+            <div class="card stack-sm">
+              <h2 class="card-title">2. Editing Plan &amp; Handoff Files</h2>
+              <p class="muted">Import timed captions or the shot-by-shot blueprint into Instagram Edits, CapCut, or FFmpeg.</p>
+              <div class="grid-2">
+                <button id="btn-dl-plan-md" type="button" class="btn btn-sm">Plan Cheat Sheet (.md)</button>
+                <button id="btn-dl-srt" type="button" class="btn btn-sm">Timed Captions (.srt)</button>
+                <button id="btn-dl-plan-json" type="button" class="btn btn-sm">Blueprint Data (.json)</button>
+                <button id="btn-dl-ffmpeg" type="button" class="btn btn-sm">FFmpeg Script (.sh)</button>
+              </div>
+            </div>
+
+            <div class="card stack-sm">
+              <h2 class="card-title">3. iPhone Upload Quality Checklist</h2>
+              <ul class="checklist">
+                <li>In Instagram: <strong>Settings → Media quality → Upload at highest quality</strong> ON.</li>
+                <li>Shoot in <strong>1080p or 4K at 30fps</strong> (or 60fps for fast motion).</li>
+                <li>Disable HDR if colors clip or over-saturate on Reels upload.</li>
+                <li>Keep hook text inside the Safe Zone (top 12% and bottom 20% clear).</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Sticky Bottom Navigation Bar -->
+  <footer class="bottom-bar">
+    <div class="bottom-bar-inner">
+      <button id="btn-prev" type="button" class="btn">← Back</button>
+      <span id="footer-step-label" class="footer-label">Step 1 of 5</span>
+      <button id="btn-next" type="button" class="btn btn-primary">Next →</button>
+    </div>
+  </footer>
+
+  <script src="./app.js"></script>
+</body>
+</html>
